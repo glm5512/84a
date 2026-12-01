@@ -268,12 +268,22 @@
                     <h2 class="font-bold text-slate-800 text-lg">Riwayat Pencatatan</h2>
                     <span id="riwayat-count" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-kai-navy text-white">0 hari</span>
                 </div>
-                <div class="p-4 border-b border-slate-100">
-                    <div class="relative w-full sm:w-72">
-                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                        <input type="text" id="riwayat-search" placeholder="Cari Nomor / Nama KA..."
-                            class="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-kai-blue">
+                <div class="p-4 border-b border-slate-100 flex flex-wrap items-end gap-3">
+                    <div>
+                        <label for="riwayat-dari" class="block text-xs font-semibold text-slate-600 mb-1">Dari Tanggal</label>
+                        <input type="date" id="riwayat-dari"
+                            class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-kai-blue">
                     </div>
+                    <div>
+                        <label for="riwayat-sampai" class="block text-xs font-semibold text-slate-600 mb-1">Sampai Tanggal</label>
+                        <input type="date" id="riwayat-sampai"
+                            class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-kai-blue">
+                    </div>
+                    <button type="button" id="btn-riwayat-reset"
+                        class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i><span>Tampilkan Semua</span>
+                    </button>
+                    <p class="text-[11px] text-slate-500 basis-full sm:basis-auto sm:ml-auto">Pilih satu tanggal dengan mengisi kedua kolom dengan tanggal yang sama.</p>
                 </div>
                 <div id="riwayat-list" class="p-4 space-y-3"></div>
             </section>
@@ -847,15 +857,16 @@
                 box.innerHTML = '<p class="py-8 text-center text-xs text-slate-500">Memuat riwayat dari Google Sheets…</p>';
                 return;
             }
-            const kw = $('riwayat-search').value.toLowerCase().trim();
-            const rows = historyRows.filter(r => !kw || labelKA(r).toLowerCase().includes(kw));
+            const dari = $('riwayat-dari').value, sampai = $('riwayat-sampai').value;   // format YYYY-MM-DD
+            const filtered = !!(dari || sampai);
+            const rows = historyRows.filter(r => (!dari || r.tanggal >= dari) && (!sampai || r.tanggal <= sampai));
             const days = {};
             rows.forEach(r => { (days[r.tanggal] = days[r.tanggal] || []).push(r); });
             const keys = Object.keys(days).sort().reverse();
             $('riwayat-count').textContent = `${keys.length} hari`;
 
             if (!keys.length) {
-                box.innerHTML = `<p class="py-10 text-center text-xs text-slate-500">${historyRows.length ? 'Tidak ada riwayat yang cocok dengan pencarian.' : 'Belum ada riwayat pencatatan.'}</p>`;
+                box.innerHTML = `<p class="py-10 text-center text-xs text-slate-500">${historyRows.length ? 'Tidak ada riwayat pada rentang tanggal tersebut.' : 'Belum ada riwayat pencatatan.'}</p>`;
                 return;
             }
             box.innerHTML = keys.map((key, idx) => {
@@ -880,7 +891,7 @@
                         <td class="py-2.5 px-4 text-center whitespace-nowrap">${badgeFor(calcDelay(r.j_berangkat, r.berangkat))}</td>
                     </tr>`;
                 }).join('');
-                const open = (idx === 0 || kw) ? ' open' : '';
+                const open = (idx === 0 || filtered) ? ' open' : '';
                 return `<details${open} class="group border border-slate-200 rounded-xl overflow-hidden">
                     <summary class="cursor-pointer select-none list-none bg-slate-50 hover:bg-slate-100 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                         <span class="font-semibold text-slate-800 text-sm">${dateLong(dateFromKey(key))}${key === currentDate ? ' <span class="ml-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-kai-orange text-white">Hari ini</span>' : ''}</span>
@@ -945,7 +956,17 @@
         $('btn-back-riwayat').addEventListener('click', goHarian);
         $('btn-open-riwayat').addEventListener('click', () => { location.hash = HASH_RIWAYAT; });
         $('btn-refresh-riwayat').addEventListener('click', loadHistory);
-        $('riwayat-search').addEventListener('input', renderHistory);
+        function onRiwayatFilter() {
+            $('riwayat-sampai').min = $('riwayat-dari').value || '';   // cegah rentang terbalik
+            $('riwayat-dari').max = $('riwayat-sampai').value || '';
+            renderHistory();
+        }
+        $('riwayat-dari').addEventListener('change', onRiwayatFilter);
+        $('riwayat-sampai').addEventListener('change', onRiwayatFilter);
+        $('btn-riwayat-reset').addEventListener('click', () => {
+            $('riwayat-dari').value = ''; $('riwayat-sampai').value = '';
+            onRiwayatFilter();
+        });
         window.addEventListener('hashchange', route);
 
         /* ---------- Init ---------- */
