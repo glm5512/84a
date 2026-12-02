@@ -34,23 +34,6 @@
     <!-- Toast -->
     <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-    <!-- Modal PIN -->
-    <div id="pin-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[60] hidden items-center justify-center p-4">
-        <form id="pin-form" class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
-            <div class="flex items-center gap-3 mb-4">
-                <div class="p-3 bg-kai-navy rounded-full text-white"><i data-lucide="lock-keyhole" class="w-6 h-6"></i></div>
-                <div>
-                    <h3 class="text-lg font-bold text-slate-900">Masuk</h3>
-                    <p class="text-xs text-slate-500">Masukkan PIN untuk mengakses data pencatatan.</p>
-                </div>
-            </div>
-            <input type="password" id="pin-input" autocomplete="current-password" placeholder="PIN"
-                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50/50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-kai-orange">
-            <p id="pin-error" class="text-xs text-red-600 mt-2 min-h-[1rem]"></p>
-            <button type="submit" id="pin-submit"
-                class="w-full mt-3 bg-kai-orange hover:bg-kai-orangeHover disabled:opacity-60 text-white font-semibold py-2.5 rounded-xl shadow-md transition-all cursor-pointer">Masuk</button>
-        </form>
-    </div>
 
     <!-- Modal Konfirmasi (dipakai ulang) -->
     <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
@@ -263,7 +246,7 @@
     <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
             <p>&copy; 2026 Sistem Operasional Perkeretaapian. Hak Cipta Dilindungi.</p>
-            <p class="flex items-center gap-3"><span>Database: Google Sheets</span><a id="link-sheet" href="#" target="_blank" rel="noopener" class="hidden underline hover:text-slate-700">Buka Google Sheets</a><button type="button" id="btn-logout" class="underline hover:text-slate-700 cursor-pointer">Keluar</button></p>
+            <p class="flex items-center gap-3"><span>Database: Google Sheets</span><a id="link-sheet" href="#" target="_blank" rel="noopener" class="hidden underline hover:text-slate-700">Buka Google Sheets</a></p>
         </div>
     </footer>
 
@@ -271,7 +254,7 @@
         lucide.createIcons();
 
         /* ===== KONFIGURASI: tempel URL Web App Apps Script (berakhiran /exec) ===== */
-        const API_URL = 'GANTI_DENGAN_URL_WEB_APP_APPS_SCRIPT';
+        const API_URL = 'https://script.google.com/macros/s/AKfycbwiD2g4Db_OCHvDSN9CZUYPLMvE0H5_0JK2a6H8altw8ixWrx-O9kExqRfTnNKTpJ6JoA/exec';
         const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1YzF9VeQ9uF9uYRdo9XpQe4CoPP-yCnPB-I8mMdMbnp4/edit';   // tautan "Buka Google Sheets" (tampil setelah login)
         const REFRESH_MS = 30000;   // sinkron otomatis dengan Google Sheets setiap 30 detik
 
@@ -360,8 +343,6 @@
         $('btn-ok-confirm').addEventListener('click', () => { const cb = confirmCb; closeConfirm(); if (cb) cb(); });
 
         /* ---------- Koneksi ke Google Apps Script (database: Google Sheets) ---------- */
-        let PIN = '';
-        try { PIN = localStorage.getItem('kai_pin') || ''; } catch (e) { /* abaikan */ }
         let loaded = false, loadError = '', pending = 0, hadError = false;
 
         function setSync(state) {
@@ -385,7 +366,7 @@
             let res;
             try {
                 // Tanpa header Content-Type -> text/plain (tidak memicu preflight CORS pada Apps Script)
-                res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, pin: PIN, ...payload }), signal: ctrl.signal });
+                res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, ...payload }), signal: ctrl.signal });
             } catch (err) {
                 const e = new Error(err.name === 'AbortError' ? 'Server terlalu lama merespons' : 'Tidak dapat terhubung ke server');
                 e.code = 'NETWORK'; throw e;
@@ -410,8 +391,7 @@
                     }
                 } catch (e) {
                     hadError = true;
-                    if (e.code === 'AUTH') askPin(e.message);
-                    else showToast('Gagal menyimpan ke Google Sheets: ' + e.message, 'error');
+                    showToast('Gagal menyimpan ke Google Sheets: ' + e.message, 'error');
                 } finally {
                     pending--;
                     setSync(hadError ? 'error' : (pending ? 'saving' : 'idle'));
@@ -436,64 +416,22 @@
 
         function newId() { return 'ka-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
-        /* ---------- PIN ---------- */
-        function askPin(msg) {
-            $('pin-error').textContent = msg || '';
-            $('pin-modal').classList.remove('hidden');
-            $('pin-modal').classList.add('flex');
-            $('pin-input').value = '';
-            $('pin-input').focus();
-        }
-        function closePin() {
-            $('pin-modal').classList.add('hidden');
-            $('pin-modal').classList.remove('flex');
-        }
-        $('pin-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const v = $('pin-input').value.trim();
-            if (!v) return;
-            const btn = $('pin-submit');
-            btn.disabled = true; btn.textContent = 'Memeriksa…';
-            PIN = v;
-            try {
-                await loadData();
-                try { localStorage.setItem('kai_pin', PIN); } catch (err) { /* abaikan */ }
-                closePin();
-            } catch (err) {
-                PIN = '';
-                setSync('error');
-                $('pin-error').textContent = err.message;
-            } finally {
-                btn.disabled = false; btn.textContent = 'Masuk';
-            }
-        });
-        $('btn-logout').addEventListener('click', () => {
-            PIN = '';
-            try { localStorage.removeItem('kai_pin'); } catch (e) { /* abaikan */ }
-            loaded = false; master = []; daily = {};
-            $('link-sheet').classList.add('hidden');
-            renderAll();
-            askPin();
-        });
         $('btn-refresh').addEventListener('click', () => {
             loadData().then(() => showToast('Data dimuat ulang dari Google Sheets.', 'info'))
                 .catch(err => { setSync('error'); showToast('Gagal memuat: ' + err.message, 'error'); });
         });
 
         async function startApp() {
-            if (!API_URL || API_URL.startsWith('GANTI')) { askPin('API_URL belum diisi. Buka index.html lalu isi konstanta API_URL dengan URL Web App Apps Script.'); setSync('error'); return; }
-            if (!PIN) { askPin(); setSync('error'); return; }
-            try { await loadData(); }
-            catch (e) {
-                if (e.code === 'AUTH') { PIN = ''; askPin(e.message); }
-                else { loadError = e.message; renderAll(); }
-                setSync('error');
+            if (!API_URL || API_URL.startsWith('GANTI')) {
+                loadError = 'API_URL belum diisi di index.html'; setSync('error'); renderAll(); return;
             }
+            try { await loadData(); }
+            catch (e) { loadError = e.message; setSync('error'); renderAll(); }
         }
 
         // Sinkron berkala (dilewati saat ada isian aktif / penyimpanan berjalan / tab tidak terlihat)
         setInterval(() => {
-            if (!loaded || pending || document.hidden || !PIN) return;
+            if (!loaded || pending || document.hidden) return;
             const a = document.activeElement;
             if (a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return;
             loadData(true).catch(() => {});
